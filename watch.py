@@ -81,19 +81,42 @@ def pick_station(page, label, name):
         field.press("Enter")
 
 
+def dump_fields(page):
+    """Print every visible form field so a failed run's log shows what the page offers."""
+    rows = page.evaluate("""() => [...document.querySelectorAll('input,select,button,[role=combobox]')]
+        .filter(e => e.offsetParent !== null)
+        .map(e => [e.tagName, e.type || '', 'id=' + e.id, 'name=' + (e.name || ''),
+                   'ph=' + (e.getAttribute('placeholder') || ''), 'aria=' + (e.getAttribute('aria-label') || ''),
+                   'label=' + (e.labels && e.labels[0] ? e.labels[0].innerText.trim() : ''),
+                   'text=' + (e.innerText || '').trim().slice(0, 30)].join(' | '))""")
+    print("VISIBLE FORM FIELDS:\n" + "\n".join(rows))
+
+
 def set_date(page, date):
-    field = visible([page.get_by_label(rx(r"\bdate\b", "outbound")),
-                     page.get_by_placeholder(rx(r"\bdate\b", "dd"))])
+    field = visible([
+        page.locator('input[type="date"]'),
+        page.locator('input[name*="date" i], input[id*="date" i], input[aria-label*="date" i], '
+                     'input[placeholder*="date" i], input[class*="date" i]'),
+        page.locator('[class*="date" i] input, [class*="calendar" i] input'),
+        page.get_by_label(rx(r"\bdate\b", "datum", "outbound", "travel day", "when")),
+        page.get_by_placeholder(rx(r"\bdate\b", "datum", "dd", "jj")),
+    ])
     if not field:
-        raise RuntimeError("date field not found")
-    text = date.strftime(CFG.get("date_format", "%d/%m/%Y"))
+        dump_fields(page)
+        raise RuntimeError("date field not found (field list printed in the run log)")
+    is_native = (field.get_attribute("type") or "") == "date"
+    text = date.isoformat() if is_native else date.strftime(CFG.get("date_format", "%d/%m/%Y"))
     try:
-        field.fill(text)
+        field.fill(text, timeout=3000)
+    except Exception:  # read-only date pickers: set the value directly and fire change events
+        field.evaluate("""(el, v) => { el.removeAttribute('readonly'); el.value = v;
+            el.dispatchEvent(new Event('input', {bubbles: true}));
+            el.dispatchEvent(new Event('change', {bubbles: true})); }""", text)
+    try:
+        field.press("Escape")
     except Exception:
-        field.click()
-        field.press("Control+A")
-        field.press_sequentially(text, delay=50)
-    field.press("Escape")
+        pass
+    print(f"date field set to {text}, now shows: {field.input_value()!r}")
 
 
 def set_class(page):
@@ -120,7 +143,8 @@ def run_search(page, s):
     set_class(page)
     btn = visible([page.get_by_role("button", name=rx("search", "find", "show trains"))])
     if not btn:
-        raise RuntimeError("search button not found")
+        dump_fields(page)
+        raise RuntimeError("search button not found (field list printed in the run log)")
     btn.click()
     page.wait_for_load_state("networkidle", timeout=45000)
     page.wait_for_timeout(4000)
