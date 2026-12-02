@@ -2,3 +2,4 @@ __pycache__/
 errors/
 debug/
 state/
+config.local.json

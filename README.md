@@ -1,6 +1,6 @@
 # Interrail pass-seat watcher
 
-Checks SNCB International (b-europe.com) every ~15 min for **Interrail Pass 2nd class** pass-holder seats on Eurostar and TGV/ICE France–Germany trains, and pushes an alert to your phone when a train in your time window has seats.
+Checks SNCB International (b-europe.com) every ~30 min for **Interrail Pass 2nd class** pass-holder seats on Eurostar and TGV/ICE France–Germany trains, and pushes an alert to your phone when a train in your time window has seats.
 
 How it works: the script fills in the b-europe pass booking form once (single trip, *Interrail Pass 2nd class*), then re-sends the site's own search request for each of your trips and reads the train list as JSON. A train counts as free when b-europe offers a 2nd class fare with the Interrail Pass 2nd class applied (e.g. €35 Eurostar, €20 TGV Paris–Saarbrücken).
 
@@ -29,6 +29,17 @@ How it works: the script fills in the b-europe pass booking form once (single tr
 - Dates in the past are skipped automatically.
 
 4. **Test** – Actions tab → *Interrail seat watch* → **Run workflow** (test = on). Within ~3 min you get a notification listing each train as FREE / full. Compare it with what b-europe shows you.
+
+## Running locally
+
+Put your trips in `config.local.json` (same format as `WATCH_CONFIG`; the file is gitignored), then:
+
+```sh
+pip install playwright && python -m playwright install chromium
+TEST_MODE=true python watch.py
+```
+
+Without `NTFY_TOPIC` the notifications are printed instead of sent. Set `NTFY_TOPIC` to get them on your phone, or `WATCH_CONFIG_FILE` to use another config file.
 
 ## Alerts
 

@@ -28,8 +28,11 @@ PASS_LABEL = "Interrail Pass 2nd class"
 SEARCH_ENDPOINT = "ShowTrainSelectionOutbound"
 MAX_PAGES_PER_SEARCH = 10  # each request returns a few trains around a given hour
 
-TOPIC = os.environ["NTFY_TOPIC"].strip()
-CFG = json.loads(os.environ["WATCH_CONFIG"])
+# Local runs: without NTFY_TOPIC, notifications are printed instead of sent; without WATCH_CONFIG,
+# the trips are read from config.local.json (or the file named in WATCH_CONFIG_FILE).
+TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
+CFG = json.loads(os.environ.get("WATCH_CONFIG")
+                 or Path(os.environ.get("WATCH_CONFIG_FILE", "config.local.json")).read_text())
 TEST = os.environ.get("TEST_MODE", "").lower() == "true"
 DEBUG = Path("debug")
 STATE_FILE = Path("state/alerted.json")
@@ -37,6 +40,9 @@ CODE_RE = re.compile(r"^[A-Z]{5}$")
 
 
 def notify(title, body, priority="high", tags="train"):
+    if not TOPIC:
+        print(f"\n[notification] {title}\n{body}\n")
+        return
     req = urllib.request.Request(
         f"https://ntfy.sh/{TOPIC}",
         data=body.encode("utf-8"),
