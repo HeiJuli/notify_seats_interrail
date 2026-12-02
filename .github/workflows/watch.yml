@@ -1,4 +1,4 @@
-name: Eurostar seat watch
+name: Interrail seat watch
 
 on:
   schedule:
@@ -10,10 +10,14 @@ on:
         type: boolean
         default: true
 
+concurrency:
+  group: seat-watch
+  cancel-in-progress: false
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,16 +27,30 @@ jobs:
         run: |
           pip install playwright==1.47.0
           python -m playwright install --with-deps chromium
+      # Remembers which trains were already alerted, so you get one alert per newly free train
+      - name: Restore alert state
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: seat-watch-state-${{ github.run_id }}
+          restore-keys: seat-watch-state-
       - name: Check seats
         run: python watch.py
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           WATCH_CONFIG: ${{ secrets.WATCH_CONFIG }}
           TEST_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
-      - name: Save screenshots for debugging
+      - name: Save alert state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: seat-watch-state-${{ github.run_id }}
+      - name: Save screenshots for debugging (only written when something failed)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: debug
           path: debug/
-          retention-days: 3
+          if-no-files-found: ignore
+          retention-days: 2
